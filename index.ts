@@ -4,6 +4,13 @@ import {
   ChatPromptTemplate,
   MessagesPlaceholder,
 } from "@langchain/core/prompts";
+import {
+  END,
+  MessagesAnnotation,
+  START,
+  StateGraph,
+} from "@langchain/langgraph";
+import { AIMessage, HumanMessage } from "@langchain/core/messages";
 
 const model = new ChatOpenAI({ model: "gpt-4o-mini", temperature: 0 });
 const agent = createToolCallingAgent({
@@ -20,8 +27,23 @@ const executor = new AgentExecutor({
   tools: [],
 });
 
-const result = await executor.invoke({
-  input: "What is the weather in Tokyo?",
+const graph = new StateGraph(MessagesAnnotation, {})
+  .addNode("nothing", (state) => {
+    return state;
+  })
+  .addNode("agent", async (state) => {
+    const res = await executor.invoke(state);
+    return {
+      messages: [new AIMessage(res.output)],
+    };
+  })
+  .addEdge(START, "nothing")
+  .addEdge("nothing", "agent")
+  .addEdge("agent", END)
+  .compile();
+
+const result = await graph.invoke({
+  messages: [new HumanMessage("What is the weather in Tokyo?")],
 });
 
 console.log(result);
