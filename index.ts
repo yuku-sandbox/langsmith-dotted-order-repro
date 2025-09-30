@@ -11,20 +11,34 @@ import {
   StateGraph,
 } from "@langchain/langgraph";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
+import { CallbackManager } from "@langchain/core/callbacks/manager";
 
-const model = new ChatOpenAI({ model: "gpt-4o-mini", temperature: 0 });
-const agent = createToolCallingAgent({
-  llm: model,
-  tools: [],
-  prompt: ChatPromptTemplate.fromMessages([
-    ["system", "You are a helpful assistant."],
-    new MessagesPlaceholder("agent_scratchpad"),
-  ]),
+const createStreamingCallbacks = () => {
+  const handleLLMNewToken = (text: string) => {
+    process.stdout.write(text);
+  };
+
+  const handleLLMEnd = () => {
+    process.stdout.write("\n===END===\n");
+  };
+
+  return {
+    handleLLMNewToken,
+    handleLLMEnd,
+  };
+};
+
+const callbacks = createStreamingCallbacks();
+
+const callbackManager = CallbackManager.fromHandlers({
+  handleLLMNewToken: callbacks.handleLLMNewToken,
+  handleLLMEnd: callbacks.handleLLMEnd,
 });
 
-const executor = new AgentExecutor({
-  agent,
-  tools: [],
+const model = new ChatOpenAI({
+  model: "gpt-4o-mini",
+  temperature: 0,
+  callbacks: callbackManager,
 });
 
 const graph = new StateGraph(MessagesAnnotation, {})
@@ -32,6 +46,21 @@ const graph = new StateGraph(MessagesAnnotation, {})
     return state;
   })
   .addNode("agent", async (state) => {
+    const agent = createToolCallingAgent({
+      llm: model,
+      tools: [],
+      prompt: ChatPromptTemplate.fromMessages([
+        ["system", "You are a helpful assistant."],
+        ...state.messages,
+        new MessagesPlaceholder("agent_scratchpad"),
+      ]),
+    });
+
+    const executor = new AgentExecutor({
+      agent,
+      tools: [],
+    });
+
     const res = await executor.invoke(state);
     return {
       messages: [new AIMessage(res.output)],
@@ -42,8 +71,6 @@ const graph = new StateGraph(MessagesAnnotation, {})
   .addEdge("agent", END)
   .compile();
 
-const result = await graph.invoke({
+await graph.invoke({
   messages: [new HumanMessage("What is the weather in Tokyo?")],
 });
-
-console.log(result);
