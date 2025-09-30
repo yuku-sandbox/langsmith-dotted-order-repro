@@ -12,6 +12,7 @@ import {
 } from "@langchain/langgraph";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
 import { CallbackManager } from "@langchain/core/callbacks/manager";
+import { ChatVertexAI } from "@langchain/google-vertexai";
 
 const createStreamingCallbacks = () => {
   const handleLLMNewToken = (text: string) => {
@@ -35,10 +36,12 @@ const callbackManager = CallbackManager.fromHandlers({
   handleLLMEnd: callbacks.handleLLMEnd,
 });
 
-const model = new ChatOpenAI({
-  model: "gpt-4o-mini",
+const model = new ChatVertexAI({
+  model: "gemini-2.5-flash",
   temperature: 0,
+  streaming: true,
   callbacks: callbackManager,
+  maxOutputTokens: 2048,
 });
 
 const graph = new StateGraph(MessagesAnnotation, {})
@@ -61,7 +64,7 @@ const graph = new StateGraph(MessagesAnnotation, {})
       tools: [],
     });
 
-    const res = await executor.invoke(state);
+    const res = await executor.invoke({});
     return {
       messages: [new AIMessage(res.output)],
     };
