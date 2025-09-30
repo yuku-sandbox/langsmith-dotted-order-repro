@@ -45,7 +45,7 @@ const asyncNode = async (state: typeof MessagesAnnotation.State) => {
     )
     .then((res) => {
       // Will save to DB in real application
-      console.log("Title: ", res.text);
+      console.log("Title:", res.text);
     });
 
   return {
